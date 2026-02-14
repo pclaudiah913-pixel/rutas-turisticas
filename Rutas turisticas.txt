@@ -1,0 +1,133 @@
+import streamlit as st
+import sqlite3
+import os
+from PIL import Image
+
+# Crear carpeta uploads si no existe
+if not os.path.exists("uploads"):
+    os.makedirs("uploads")
+
+# Conexión base de datos
+conn = sqlite3.connect("database.db", check_same_thread=False)
+c = conn.cursor()
+
+# Crear tabla si no existe
+c.execute('''
+CREATE TABLE IF NOT EXISTS rutas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre TEXT,
+    descripcion TEXT,
+    duracion TEXT,
+    ubicacion TEXT,
+    imagen TEXT,
+    video TEXT
+)
+''')
+conn.commit()
+
+st.set_page_config(page_title="Rutas Turísticas", layout="wide")
+
+menu = st.sidebar.selectbox("Menú", ["Ver Rutas", "Administrar"])
+
+# ------------------ VER RUTAS ------------------
+
+if menu == "Ver Rutas":
+    st.title("🌄 Rutas Turísticas del Municipio")
+
+    c.execute("SELECT * FROM rutas")
+    rutas = c.fetchall()
+
+    for ruta in rutas:
+        st.subheader(ruta[1])
+        st.write(f"📍 Ubicación: {ruta[4]}")
+        st.write(f"⏳ Duración: {ruta[3]}")
+        st.write(ruta[2])
+
+        if ruta[5]:
+            st.image(f"uploads/{ruta[5]}", width=400)
+
+        if ruta[6]:
+            st.video(f"uploads/{ruta[6]}")
+
+        st.markdown("---")
+
+# ------------------ ADMINISTRAR ------------------
+
+if menu == "Administrar":
+    password = st.text_input("Contraseña de administrador", type="password")
+
+    if password == "admin123":  # Puedes cambiar la clave
+        st.success("Acceso concedido")
+
+        opcion = st.selectbox("Opciones", ["Agregar Ruta", "Editar Ruta", "Eliminar Ruta"])
+
+        # AGREGAR
+        if opcion == "Agregar Ruta":
+            nombre = st.text_input("Nombre de la ruta")
+            descripcion = st.text_area("Descripción")
+            duracion = st.text_input("Duración")
+            ubicacion = st.text_input("Ubicación")
+
+            imagen = st.file_uploader("Subir imagen", type=["png", "jpg", "jpeg"])
+            video = st.file_uploader("Subir video", type=["mp4"])
+
+            if st.button("Guardar Ruta"):
+                imagen_nombre = None
+                video_nombre = None
+
+                if imagen:
+                    imagen_nombre = imagen.name
+                    with open(os.path.join("uploads", imagen_nombre), "wb") as f:
+                        f.write(imagen.read())
+
+                if video:
+                    video_nombre = video.name
+                    with open(os.path.join("uploads", video_nombre), "wb") as f:
+                        f.write(video.read())
+
+                c.execute("""
+                    INSERT INTO rutas (nombre, descripcion, duracion, ubicacion, imagen, video)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (nombre, descripcion, duracion, ubicacion, imagen_nombre, video_nombre))
+                conn.commit()
+
+                st.success("Ruta agregada correctamente")
+
+        # EDITAR
+        if opcion == "Editar Ruta":
+            c.execute("SELECT id, nombre FROM rutas")
+            lista_rutas = c.fetchall()
+
+            if lista_rutas:
+                ruta_id = st.selectbox("Selecciona ruta", lista_rutas)
+
+                nuevo_nombre = st.text_input("Nuevo nombre")
+                nueva_descripcion = st.text_area("Nueva descripción")
+                nueva_duracion = st.text_input("Nueva duración")
+                nueva_ubicacion = st.text_input("Nueva ubicación")
+
+                if st.button("Actualizar"):
+                    c.execute("""
+                        UPDATE rutas
+                        SET nombre=?, descripcion=?, duracion=?, ubicacion=?
+                        WHERE id=?
+                    """, (nuevo_nombre, nueva_descripcion, nueva_duracion, nueva_ubicacion, ruta_id[0]))
+                    conn.commit()
+
+                    st.success("Ruta actualizada")
+
+        # ELIMINAR
+        if opcion == "Eliminar Ruta":
+            c.execute("SELECT id, nombre FROM rutas")
+            lista_rutas = c.fetchall()
+
+            if lista_rutas:
+                ruta_id = st.selectbox("Selecciona ruta a eliminar", lista_rutas)
+
+                if st.button("Eliminar"):
+                    c.execute("DELETE FROM rutas WHERE id=?", (ruta_id[0],))
+                    conn.commit()
+                    st.success("Ruta eliminada")
+
+    else:
+        st.warning("Ingresa contraseña válida")
